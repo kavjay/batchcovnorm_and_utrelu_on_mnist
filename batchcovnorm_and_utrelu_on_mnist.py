@@ -40,10 +40,11 @@ class UniqueCovarianceInitializer(Initializer):
 """# Batch Covariance Normalization"""
 
 class BatchCovarianceNormalization(Layer):
-    def __init__(self, momentum=0.99, epsilon=1e-3, **kwargs):
+    def __init__(self, momentum=0.99, epsilon=1e-3, calculate_global=False, **kwargs):
         super(BatchCovarianceNormalization, self).__init__(**kwargs)
         self.momentum = momentum
         self.epsilon = epsilon
+        self.calculate_global = calculate_global
 
         self.reduction_axes = None
         self.broadcast_shape = None
@@ -52,10 +53,10 @@ class BatchCovarianceNormalization(Layer):
     def build(self, input_shape):
         num_features = input_shape[-1]
         ndims = len(input_shape)
-        self.inv_features =  1.0 / tf.cast(num_features, dtype=tf.float32)
-
+        
         self.reduction_axes = list(range(ndims - 1))
         self.broadcast_shape = [1] * (ndims - 1) + [num_features]
+        self.inv_features = 1.0 / tf.cast(num_features, dtype=tf.float32)
 
         self.gamma = self.add_weight(
             name='gamma', shape=(num_features,), initializer='zeros',
@@ -65,10 +66,16 @@ class BatchCovarianceNormalization(Layer):
             name='beta', shape=(num_features,), initializer='zeros',
             trainable=True
         )
-        self.moving_mean = self.add_weight(
-            name='moving_mean', shape=(num_features,), initializer='zeros',
-            trainable=False
-        )
+        if self.calculate_global:
+            self.moving_mean = self.add_weight(
+                name='moving_mean', shape=(num_features,), initializer='random_normal',
+                trainable=False
+            )
+        else:
+            self.moving_mean = self.add_weight(
+                name='moving_mean', shape=(num_features,), initializer='zeros',
+                trainable=False
+            )
         self.moving_theta = self.add_weight(
             name='moving_theta', shape=(num_features,), initializer=UniqueCovarianceInitializer(),
             trainable=False
@@ -77,7 +84,6 @@ class BatchCovarianceNormalization(Layer):
         super(BatchCovarianceNormalization, self).build(input_shape)
 
     def call(self, inputs, training=False):
-
         target_dtype = inputs.dtype
 
         if training:
@@ -96,8 +102,12 @@ class BatchCovarianceNormalization(Layer):
             self.moving_mean.assign(self.moving_mean * self.momentum + batch_mean * (1.0 - self.momentum))
             self.moving_theta.assign(self.moving_theta * self.momentum + batch_theta * (1.0 - self.momentum))
 
-            mean = batch_mean
-            theta = batch_theta
+            if self.calculate_global:
+                mean = tf.cast(self.moving_mean, dtype=target_dtype)
+                theta = tf.cast(self.moving_theta, dtype=target_dtype)
+            else:
+                mean = batch_mean
+                theta = batch_theta
 
         else:
             mean = tf.cast(self.moving_mean, dtype=target_dtype)
@@ -109,14 +119,14 @@ class BatchCovarianceNormalization(Layer):
         beta = tf.reshape(tf.cast(self.beta, dtype=target_dtype), self.broadcast_shape)
 
         normalized = (inputs - mean) * tf.math.rsqrt(theta + self.epsilon)
-
         return (1.0 + gamma) * normalized + beta
 
     def get_config(self):
         config = super(BatchCovarianceNormalization, self).get_config()
         config.update({
             "momentum": self.momentum,
-            "epsilon": self.epsilon
+            "epsilon": self.epsilon,
+            "calculate_global": self.calculate_global
         })
         return config
 
