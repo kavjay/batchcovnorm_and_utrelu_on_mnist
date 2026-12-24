@@ -48,15 +48,15 @@ class BatchCovarianceNormalization(Layer):
 
         self.reduction_axes = None
         self.broadcast_shape = None
-        self.inv_features = None
+        self.delta = None
 
     def build(self, input_shape):
         num_features = input_shape[-1]
         ndims = len(input_shape)
-        
+
         self.reduction_axes = list(range(ndims - 1))
         self.broadcast_shape = [1] * (ndims - 1) + [num_features]
-        self.inv_features = 1.0 / tf.cast(num_features, dtype=tf.float32)
+        self.delta = self.epsilon / tf.cast(num_features, dtype=tf.float32)
 
         self.gamma = self.add_weight(
             name='gamma', shape=(num_features,), initializer='zeros',
@@ -91,7 +91,7 @@ class BatchCovarianceNormalization(Layer):
             batch_covariance = tfp.stats.covariance(inputs, sample_axis=self.reduction_axes, event_axis=-1)
 
             batch_variance = tf.linalg.tensor_diag_part(batch_covariance)
-            batch_variance = batch_variance + self.epsilon * self.inv_features
+            batch_variance = batch_variance + self.delta
             batch_variance = batch_variance[:, tf.newaxis]
 
             batch_theta = tf.linalg.band_part(batch_covariance, 0, -1)
