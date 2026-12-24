@@ -66,16 +66,10 @@ class BatchCovarianceNormalization(Layer):
             name='beta', shape=(num_features,), initializer='zeros',
             trainable=True
         )
-        if self.calculate_global:
-            self.moving_mean = self.add_weight(
-                name='moving_mean', shape=(num_features,), initializer='random_normal',
-                trainable=False
-            )
-        else:
-            self.moving_mean = self.add_weight(
-                name='moving_mean', shape=(num_features,), initializer='zeros',
-                trainable=False
-            )
+        self.moving_mean = self.add_weight(
+            name='moving_mean', shape=(num_features,), initializer='zeros',
+            trainable=False
+        )
         self.moving_theta = self.add_weight(
             name='moving_theta', shape=(num_features,), initializer=UniqueCovarianceInitializer(),
             trainable=False
