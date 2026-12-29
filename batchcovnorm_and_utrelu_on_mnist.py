@@ -232,23 +232,11 @@ class AI_Conventional():
 
     return x_model
 
-nn_conventional = AI_Conventional(x_height, x_width, x_channels, y_classes, features, learning_rate)
-
-nn_conventional.model.summary()
-
-# load pre-trained NN from file
-network_location_conventional = '/content/drive/My Drive/MNIST/nn/NN_conventional.weights.h5'
-try:
-  nn_conventional.model.load_weights(network_location_conventional)
-  print("NN loaded")
-except:
-  print("training from scratch")
-
 """# Unique NN"""
 
 class AI_Unique():
 
-  def __init__(self, x_height, x_width, x_channels, y_classes, features, learning_rate):
+  def __init__(self, x_height, x_width, x_channels, y_classes, features, learning_rate, calculate_global=False):
 
     self.height = x_height
     self.width = x_width
@@ -262,6 +250,7 @@ class AI_Unique():
     self.filters = features[:4]
     self.units = features[4:]
     self.adam = Adam(learning_rate=learning_rate)
+    self.calculate_global = calculate_global
 
     self.model = self.def_model_core()
 
@@ -274,7 +263,7 @@ class AI_Unique():
     x_maxp_1 = MaxPool2D()(x_conv_1)
     x_padd_1 = ZeroPadding2D(padding=self.padding_zero)(x_maxp_1)
     x_skip_1 = MaxPool2D()(x_padd_1)
-    x_norm_1 = BatchCovarianceNormalization()(x_maxp_1)
+    x_norm_1 = BatchCovarianceNormalization(calculate_global=self.calculate_global)(x_maxp_1)
     x_relu_1 = UniqueThresholdReLU()(x_norm_1)
     x_ccat_1 = Concatenate()([x_relu_1, x_avgp_0])
 
@@ -283,32 +272,32 @@ class AI_Unique():
     x_maxp_2 = MaxPool2D()(x_padd_2)
     x_skip_2 = MaxPool2D()(x_maxp_2)
     x_ccat_2 = Concatenate()([x_maxp_2, x_skip_1])
-    x_norm_2 = BatchCovarianceNormalization()(x_ccat_2)
+    x_norm_2 = BatchCovarianceNormalization(calculate_global=self.calculate_global)(x_ccat_2)
     x_relu_2 = UniqueThresholdReLU()(x_norm_2)
 
     x_conv_3 = Conv2D(filters=self.filters[2], kernel_size=self.kernel_size, padding=self.padding, use_bias=self.use_bias)(x_relu_2)
     x_maxp_3 = MaxPool2D()(x_conv_3)
     x_skip_3 = MaxPool2D()(x_maxp_3)
     x_ccat_3 = Concatenate()([x_maxp_3, x_skip_2])
-    x_norm_3 = BatchCovarianceNormalization()(x_ccat_3)
+    x_norm_3 = BatchCovarianceNormalization(calculate_global=self.calculate_global)(x_ccat_3)
     x_relu_3 = UniqueThresholdReLU()(x_norm_3)
 
     x_conv_4 = Conv2D(filters=self.filters[3], kernel_size=self.kernel_size, padding=self.padding, use_bias=self.use_bias)(x_relu_3)
     x_maxp_4 = MaxPool2D()(x_conv_4)
     x_skip_4 = GlobalMaxPool2D()(x_maxp_4)
     x_ccat_4 = Concatenate()([x_maxp_4, x_skip_3])
-    x_norm_4 = BatchCovarianceNormalization()(x_ccat_4)
+    x_norm_4 = BatchCovarianceNormalization(calculate_global=self.calculate_global)(x_ccat_4)
     x_relu_4 = UniqueThresholdReLU()(x_norm_4)
     x_flat_4 = Flatten()(x_relu_4)
 
     x_dnse_5 = Dense(units=self.units[0], use_bias=self.use_bias)(x_flat_4)
     x_ccat_5 = Concatenate()([x_dnse_5, x_skip_4])
-    x_norm_5 = BatchCovarianceNormalization()(x_ccat_5)
+    x_norm_5 = BatchCovarianceNormalization(calculate_global=self.calculate_global)(x_ccat_5)
     x_relu_5 = UniqueThresholdReLU()(x_norm_5)
 
     x_dnse_6 = Dense(units=self.units[1], use_bias=self.use_bias)(x_relu_5)
     x_ccat_6 = Concatenate()([x_dnse_6, x_dnse_5])
-    x_norm_6 = BatchCovarianceNormalization()(x_ccat_6)
+    x_norm_6 = BatchCovarianceNormalization(calculate_global=self.calculate_global)(x_ccat_6)
     x_relu_6 = UniqueThresholdReLU()(x_norm_6)
 
     x_output = Dense(units=self.classes, activation='softmax')(x_relu_6)
@@ -318,20 +307,6 @@ class AI_Unique():
     x_model.compile(loss='sparse_categorical_crossentropy', optimizer=self.adam, metrics=['sparse_categorical_accuracy'])
 
     return x_model
-
-nn_unique = AI_Unique(x_height, x_width, x_channels, y_classes, features, learning_rate)
-
-nn_unique.model.summary()
-
-# load pre-trained NN from file
-network_location_unique = '/content/drive/My Drive/MNIST/nn/NN_unique.weights.h5'
-try:
-  nn_unique.model.load_weights(network_location_unique)
-  print("NN loaded")
-except:
-  print("training from scratch")
-
-gc.collect()
 
 """# MNIST Data"""
 
@@ -349,17 +324,22 @@ x_test = x_test.astype('float32')
 print("Training matrix shape", x_train.shape)
 print("Testing matrix shape", x_test.shape)
 
-gen = ImageDataGenerator(rotation_range=8, width_shift_range=0.08, shear_range=0.3,
-                         height_shift_range=0.08, zoom_range=0.08)
+gen = ImageDataGenerator()
 
 mini_batch = 100
-epochs = 500
-epochs_small = 50
+epochs = 2000
+epochs_small = 100
 rolling_window = 50
 iterations = 20
 train_generator = gen.flow(x_train, y_train, batch_size=mini_batch)
 
+gc.collect()
+
 """# Conventional NN Training"""
+
+nn_conventional = AI_Conventional(x_height, x_width, x_channels, y_classes, features, learning_rate)
+
+nn_conventional.model.summary()
 
 variable_names = ['Epoch', 'Accuracy Conventional']
 output = []
@@ -382,6 +362,8 @@ print(time_train_conventional)
 print("Conventional test time")
 print(time_test_conventional)
 
+network_location_conventional = '/content/drive/My Drive/MNIST/nn/NN_conventional.weights.h5'
+
 nn_conventional.model.save_weights(network_location_conventional)
 
 output = np.array(output)
@@ -400,22 +382,28 @@ output_conventional_data['ICV Accuracy Conventional'] = output_conventional_data
 
 output_conventional_data.tail(10)
 
-save_dir_conventional = "/content/drive/My Drive/MNIST/normal_data.csv"
+save_dir_conventional = "/content/drive/My Drive/MNIST/conventional_data.csv"
 
 output_conventional_data.to_csv(save_dir_conventional)
 
-"""# Unique NN Training"""
+gc.collect()
 
-variable_names = ['Epoch', 'Accuracy Unique']
+"""# Unique Batch NN Training"""
+
+nn_unique_batch = AI_Unique(x_height, x_width, x_channels, y_classes, features, learning_rate)
+
+nn_unique_batch.model.summary()
+
+variable_names = ['Epoch', 'Accuracy Unique Batch']
 output = []
 time_train_unique = 0
 time_test_unique = 0
 for i in range(epochs):
   start_train_unique = time.time()
-  nn_unique.model.fit(train_generator, steps_per_epoch=len_train//mini_batch, epochs=1, verbose=2)
+  nn_unique_batch.model.fit(train_generator, steps_per_epoch=len_train//mini_batch, epochs=1, verbose=2)
   end_train_unique = time.time()
   start_test_unique = time.time()
-  acc = nn_unique.model.evaluate(x_test, y_test, verbose=2)[1]
+  acc = nn_unique_batch.model.evaluate(x_test, y_test, verbose=2)[1]
   end_test_unique = time.time()
   output.append([i+1, acc])
   time_train_unique += end_train_unique - start_train_unique
@@ -427,27 +415,84 @@ print(time_train_unique)
 print("Unique test time")
 print(time_test_unique)
 
-nn_unique.model.save_weights(network_location_unique)
+network_location_unique_batch = '/content/drive/My Drive/MNIST/nn/NN_unique_batch.weights.h5'
+
+nn_unique_batch.model.save_weights(network_location_unique_batch)
 
 output = np.array(output)
-output_unique_data = pd.DataFrame({
+output_unique_batch_data = pd.DataFrame({
     variable_names[0]: output[:,0],
     variable_names[1]: output[:,1],
 })
 
-output_unique_data.set_index(variable_names[0], inplace=True)
+output_unique_batch_data.set_index(variable_names[0], inplace=True)
 
-output_unique_data['Mean Accuracy Unique'] = output_unique_data['Accuracy Unique'].rolling(rolling_window).mean()
+output_unique_batch_data['Mean Accuracy Unique Batch'] = output_unique_batch_data['Accuracy Unique Batch'].rolling(rolling_window).mean()
 
-output_unique_data['STD Accuracy Unique'] = output_unique_data['Accuracy Unique'].rolling(rolling_window).std()
+output_unique_batch_data['STD Accuracy Unique Batch'] = output_unique_batch_data['Accuracy Unique Batch'].rolling(rolling_window).std()
 
-output_unique_data['ICV Accuracy Unique'] = output_unique_data['Mean Accuracy Unique'] / output_unique_data['STD Accuracy Unique']
+output_unique_batch_data['ICV Accuracy Unique Batch'] = output_unique_batch_data['Accuracy Unique Batch'] / output_unique_batch_data['STD Accuracy Unique Batch']
 
-output_unique_data.tail(10)
+output_unique_batch_data.tail(10)
 
-save_dir_unique = "/content/drive/My Drive/MNIST/unique_data.csv"
+save_dir_unique_batch = "/content/drive/My Drive/MNIST/unique_batch_data.csv"
 
-output_unique_data.to_csv(save_dir_unique)
+output_unique_batch_data.to_csv(save_dir_unique_batch)
+
+gc.collect()
+
+"""# Unique Batch NN Training"""
+
+nn_unique_global = AI_Unique(x_height, x_width, x_channels, y_classes, features, learning_rate, True)
+
+nn_unique_global.model.summary()
+
+variable_names = ['Epoch', 'Accuracy Unique Global']
+output = []
+time_train_unique = 0
+time_test_unique = 0
+for i in range(epochs):
+  start_train_unique = time.time()
+  nn_unique_global.model.fit(train_generator, steps_per_epoch=len_train//mini_batch, epochs=1, verbose=2)
+  end_train_unique = time.time()
+  start_test_unique = time.time()
+  acc = nn_unique_global.model.evaluate(x_test, y_test, verbose=2)[1]
+  end_test_unique = time.time()
+  output.append([i+1, acc])
+  time_train_unique += end_train_unique - start_train_unique
+  time_test_unique += end_test_unique - start_test_unique
+
+print("Unique training time")
+print(time_train_unique)
+
+print("Unique test time")
+print(time_test_unique)
+
+network_location_unique_global = '/content/drive/My Drive/MNIST/nn/NN_unique_global.weights.h5'
+
+nn_unique_global.model.save_weights(network_location_unique_global)
+
+output = np.array(output)
+output_unique_global_data = pd.DataFrame({
+    variable_names[0]: output[:,0],
+    variable_names[1]: output[:,1],
+})
+
+output_unique_global_data.set_index(variable_names[0], inplace=True)
+
+output_unique_global_data['Mean Accuracy Unique Global'] = output_unique_global_data['Accuracy Unique Global'].rolling(rolling_window).mean()
+
+output_unique_global_data['STD Accuracy Unique Global'] = output_unique_global_data['Accuracy Unique Global'].rolling(rolling_window).std()
+
+output_unique_global_data['ICV Accuracy Unique Global'] = output_unique_global_data['Accuracy Unique Global'] / output_unique_global_data['STD Accuracy Unique Global']
+
+output_unique_global_data.tail(10)
+
+save_dir_unique_global = "/content/drive/My Drive/MNIST/unique_global_data.csv"
+
+output_unique_global_data.to_csv(save_dir_unique_global)
+
+gc.collect()
 
 """# Unique NN Accuracy Statistics"""
 
@@ -462,99 +507,103 @@ color = 'turbo'
 
 plot_width_large = 4 * plot_width
 
-accuracy_stats = pd.concat([output_conventional_data['Accuracy Conventional'], output_unique_data['Accuracy Unique']], axis=1, sort=True).dropna()
+accuracy_stats = pd.concat([output_conventional_data['Accuracy Conventional'], output_unique_batch_data['Accuracy Unique Batch'], output_unique_global_data['Accuracy Unique Global']], axis=1, sort=True).dropna()
 
 accuracy_stats[variable_names[0]] = accuracy_stats.index
 
-mean_accuracy_stats = pd.concat([output_conventional_data['Mean Accuracy Conventional'], output_unique_data['Mean Accuracy Unique']], axis=1, sort=True).dropna()
+mean_accuracy_stats = pd.concat([output_conventional_data['Mean Accuracy Conventional'], output_unique_batch_data['Mean Accuracy Unique Batch'], output_unique_global_data['Mean Accuracy Unique Global']], axis=1, sort=True).dropna()
 
 mean_accuracy_stats[variable_names[0]] = mean_accuracy_stats.index
 
-std_accuracy_stats = pd.concat([output_conventional_data['STD Accuracy Conventional'], output_unique_data['STD Accuracy Unique']], axis=1, sort=True).dropna()
+std_accuracy_stats = pd.concat([output_conventional_data['STD Accuracy Conventional'], output_unique_batch_data['STD Accuracy Unique Batch'], output_unique_global_data['STD Accuracy Unique Global']], axis=1, sort=True).dropna()
 
 std_accuracy_stats[variable_names[0]] = std_accuracy_stats.index
 
-icv_accuracy_stats = pd.concat([output_conventional_data['ICV Accuracy Conventional'], output_unique_data['ICV Accuracy Unique']], axis=1, sort=True).dropna()
+icv_accuracy_stats = pd.concat([output_conventional_data['ICV Accuracy Conventional'], output_unique_batch_data['ICV Accuracy Unique Batch'], output_unique_global_data['ICV Accuracy Unique Global']], axis=1, sort=True).dropna()
 
 icv_accuracy_stats[variable_names[0]] = icv_accuracy_stats.index
 
 accuracy_melted = accuracy_stats.melt(
     id_vars=['Epoch'],
-    value_vars=['Accuracy Conventional', 'Accuracy Unique'],
+    value_vars=['Accuracy Conventional', 'Accuracy Unique Batch', 'Accuracy Unique Global'],
     var_name='Model Type',
     value_name='Accuracy'
 )
 
 accuracy_melted['Model Type'] = accuracy_melted['Model Type'].map({
     'Accuracy Conventional': 'Conventional',
-    'Accuracy Unique': 'Unique'
+    'Accuracy Unique Batch': 'Unique Batch',
+    'Accuracy Unique Global': 'Unique Global',
 })
 
 alt.Chart(accuracy_melted).mark_line(opacity=line_opacity, size=line_size).encode(
     x=alt.X('Epoch:Q').scale(zero=False),
     y=alt.Y('Accuracy:Q').title('Accuracy').scale(zero=False),
-    color=alt.Color('Model Type:N').scale(range=['blue', 'green']).legend(title="Model Type")
+    color=alt.Color('Model Type:N').scale(range=['blue', 'green', 'black']).legend(title="Model Type")
 ).properties(width=plot_width, height=plot_height).interactive()
 
 mean_accuracy_melted = mean_accuracy_stats.melt(
     id_vars=['Epoch'],
-    value_vars=['Mean Accuracy Conventional', 'Mean Accuracy Unique'],
+    value_vars=['Mean Accuracy Conventional', 'Mean Accuracy Unique Batch', 'Mean Accuracy Unique Global'],
     var_name='Model Type',
     value_name='Mean Accuracy'
 )
 
 mean_accuracy_melted['Model Type'] = mean_accuracy_melted['Model Type'].map({
     'Mean Accuracy Conventional': 'Conventional',
-    'Mean Accuracy Unique': 'Unique'
+    'Mean Accuracy Unique Batch': 'Unique Batch',
+    'Mean Accuracy Unique Global': 'Unique Global',
 })
 
 alt.Chart(mean_accuracy_melted).mark_line(opacity=line_opacity, size=line_size).encode(
     x=alt.X('Epoch:Q').bin().scale(zero=False),
-    y=alt.Y('Mean Accuracy:Q').aggregate('mean').title('Mean Accuracy').scale(zero=False),
-    color=alt.Color('Model Type:N').scale(range=['blue', 'green']).legend(title="Model Type")
+    y=alt.Y('Mean Accuracy:Q').title('Mean Accuracy').scale(zero=False),
+    color=alt.Color('Model Type:N').scale(range=['blue', 'green', 'black']).legend(title="Model Type")
 ).properties(width=plot_width, height=plot_height).interactive()
 
 std_accuracy_melted = std_accuracy_stats.melt(
     id_vars=['Epoch'],
-    value_vars=['STD Accuracy Conventional', 'STD Accuracy Unique'],
+    value_vars=['STD Accuracy Conventional', 'STD Accuracy Unique Batch', 'STD Accuracy Unique Global'],
     var_name='Model Type',
     value_name='STD Accuracy'
 )
 
 std_accuracy_melted['Model Type'] = std_accuracy_melted['Model Type'].map({
     'STD Accuracy Conventional': 'Conventional',
-    'STD Accuracy Unique': 'Unique'
+    'STD Accuracy Unique Batch': 'Unique Batch',
+    'STD Accuracy Unique Global': 'Unique Global',
 })
 
 alt.Chart(std_accuracy_melted).mark_line(opacity=line_opacity, size=line_size).encode(
     x=alt.X('Epoch:Q').scale(zero=False),
     y=alt.Y('STD Accuracy:Q').title('STD Accuracy').scale(zero=False),
-    color=alt.Color('Model Type:N').scale(range=['blue', 'green']).legend(title="Model Type")
+    color=alt.Color('Model Type:N').scale(range=['blue', 'green', 'black']).legend(title="Model Type")
 ).properties(width=plot_width, height=plot_height).interactive()
 
 icv_accuracy_melted = icv_accuracy_stats.melt(
     id_vars=['Epoch'],
-    value_vars=['ICV Accuracy Conventional', 'ICV Accuracy Unique'],
+    value_vars=['ICV Accuracy Conventional', 'ICV Accuracy Unique Batch', 'ICV Accuracy Unique Global'],
     var_name='Model Type',
     value_name='ICV Accuracy'
 )
 
 icv_accuracy_melted['Model Type'] = icv_accuracy_melted['Model Type'].map({
     'ICV Accuracy Conventional': 'Conventional',
-    'ICV Accuracy Unique': 'Unique'
+    'ICV Accuracy Unique Batch': 'Unique Batch',
+    'ICV Accuracy Unique Global': 'Unique Global',
 })
 
 alt.Chart(icv_accuracy_melted).mark_line(opacity=line_opacity, size=line_size).encode(
     x=alt.X('Epoch:Q').scale(zero=False),
     y=alt.Y('ICV Accuracy:Q').title('ICV Accuracy').scale(zero=False),
-    color=alt.Color('Model Type:N').scale(range=['blue', 'green']).legend(title="Model Type")
+    color=alt.Color('Model Type:N').scale(range=['blue', 'green', 'black']).legend(title="Model Type")
 ).properties(width=plot_width, height=plot_height).interactive()
 
 """# Unique NN Covariance Statistics"""
 
 variable_names = ['Layer', 'Feature', 'Covariance', 'Correlation', 'Variance']
 
-output = nn_unique.model.get_layer('batch_covariance_normalization').get_weights()[-1]
+output = nn_unique_batch.model.get_layer('batch_covariance_normalization').get_weights()[-1]
 
 output_variance_data = pd.DataFrame({
     variable_names[0]: [1],
@@ -578,7 +627,7 @@ print(np.max(output/output[0]))
 print('-------------------------------------')
 
 for i in range(1, len(features)):
-  output = nn_unique.model.get_layer('batch_covariance_normalization_'+str(i)).get_weights()[-1]
+  output = nn_unique_batch.model.get_layer('batch_covariance_normalization_'+str(i)).get_weights()[-1]
 
   output_variance_data = pd.concat([output_variance_data, pd.DataFrame({
     variable_names[0]: [i+1] + [i+1],
@@ -587,7 +636,7 @@ for i in range(1, len(features)):
     })], ignore_index=True)
 
 for i in range(1, len(features)):
-  output = nn_unique.model.get_layer('batch_covariance_normalization_'+str(i)).get_weights()[-1]
+  output = nn_unique_batch.model.get_layer('batch_covariance_normalization_'+str(i)).get_weights()[-1]
 
   output_covariance_data = pd.concat([output_covariance_data, pd.DataFrame({
     variable_names[0]: (i+1) * np.ones(len(output)),
@@ -652,31 +701,55 @@ save_dir_weights_conventional = "/content/drive/My Drive/MNIST/weigths_data_conv
 
 weigts_data_conventional.to_csv(save_dir_weights_conventional)
 
-unique_weigts = []
+unique_batch_weigts = []
 for i in range(iterations):
   tf.keras.backend.clear_session()
   gc.collect()
   nn_unique = AI_Unique(x_height, x_width, x_channels, y_classes, features_small, learning_rate_large)
   nn_unique.model.fit(train_generator, steps_per_epoch=len_train//mini_batch, epochs=epochs_small, verbose=2)
   unique_weigts_tmp = tf.concat([tf.reshape(w, [-1]) for w in nn_unique.model.trainable_variables], axis=0)
-  unique_weigts.append(unique_weigts_tmp)
+  unique_batch_weigts.append(unique_weigts_tmp)
 
-variable_names = ['Parameter', 'Mean Unique', 'STD Unique', 'CV Unique']
+variable_names = ['Parameter', 'Mean Unique Batch', 'STD Unique Batch', 'CV Unique Batch']
 
-weigts_data_unique = pd.DataFrame({
-    variable_names[0]: np.arange(len(unique_weigts[0]))+1,
-    variable_names[1]: np.mean(unique_weigts, axis=0),
-    variable_names[2]: np.std(unique_weigts, axis=0),
-    variable_names[3]: np.std(unique_weigts, axis=0)/np.mean(unique_weigts, axis=0)
+weigts_data_unique_batch = pd.DataFrame({
+    variable_names[0]: np.arange(len(unique_batch_weigts[0]))+1,
+    variable_names[1]: np.mean(unique_batch_weigts, axis=0),
+    variable_names[2]: np.std(unique_batch_weigts, axis=0),
+    variable_names[3]: np.std(unique_batch_weigts, axis=0)/np.mean(unique_batch_weigts, axis=0)
 })
 
-weigts_data_unique.set_index(variable_names[0], inplace=True)
+weigts_data_unique_batch.set_index(variable_names[0], inplace=True)
 
-save_dir_weights_unique = "/content/drive/My Drive/MNIST/weigths_data_unique.csv"
+save_dir_weights_unique_batch = "/content/drive/My Drive/MNIST/weigths_data_unique_batch.csv"
 
-weigts_data_unique.to_csv(save_dir_weights_unique)
+weigts_data_unique_batch.to_csv(save_dir_weights_unique_batch)
 
-cv_weigts_stats = pd.concat([weigts_data_conventional['CV Conventional'], weigts_data_unique['CV Unique']], axis=1, sort=True).dropna()
+unique_global_weigts = []
+for i in range(iterations):
+  tf.keras.backend.clear_session()
+  gc.collect()
+  nn_unique = AI_Unique(x_height, x_width, x_channels, y_classes, features_small, learning_rate_large, True)
+  nn_unique.model.fit(train_generator, steps_per_epoch=len_train//mini_batch, epochs=epochs_small, verbose=2)
+  unique_weigts_tmp = tf.concat([tf.reshape(w, [-1]) for w in nn_unique.model.trainable_variables], axis=0)
+  unique_global_weigts.append(unique_weigts_tmp)
+
+variable_names = ['Parameter', 'Mean Unique Global', 'STD Unique Global', 'CV Unique Global']
+
+weigts_data_unique_global = pd.DataFrame({
+    variable_names[0]: np.arange(len(unique_global_weigts[0]))+1,
+    variable_names[1]: np.mean(unique_global_weigts, axis=0),
+    variable_names[2]: np.std(unique_global_weigts, axis=0),
+    variable_names[3]: np.std(unique_global_weigts, axis=0)/np.mean(unique_global_weigts, axis=0)
+})
+
+weigts_data_unique_global.set_index(variable_names[0], inplace=True)
+
+save_dir_weights_unique_global = "/content/drive/My Drive/MNIST/weigths_data_global_batch.csv"
+
+weigts_data_unique_batch.to_csv(save_dir_weights_unique_batch)
+
+cv_weigts_stats = pd.concat([weigts_data_conventional['CV Conventional'], weigts_data_unique_batch['CV Unique Batch'], weigts_data_unique_global['CV Unique Global']], axis=1, sort=True).dropna().apply(np.abs)
 
 cv_weigts_stats[variable_names[0]] = cv_weigts_stats.index
 
@@ -684,22 +757,23 @@ cv_weigts_stats.head(10)
 
 weigts_melted = cv_weigts_stats.melt(
     id_vars=['Parameter'],
-    value_vars=['CV Conventional', 'CV Unique'],
+    value_vars=['CV Conventional', 'CV Unique Batch', 'CV Unique Global'],
     var_name='Model Type',
     value_name='CV'
 )
 
 weigts_melted['Model Type'] = weigts_melted['Model Type'].map({
     'CV Conventional': 'Conventional',
-    'CV Unique': 'Unique'
+    'CV Unique Batch': 'Unique Batch',
+    'CV Unique Global': 'Unique Global'
 })
 
 alt.Chart(weigts_melted).mark_circle(opacity=circle_opacity, size=circle_size).encode(
     x=alt.X('Parameter:Q').scale(zero=False),
-    y=alt.Y('CV:Q').title('Parameter CV').scale(type='log', zero=False),
-    color=alt.Color('Model Type:N').scale(range=['blue', 'green']).legend(title="Model Type")
+    y=alt.Y('CV:Q').title('Parameter CV').scale(zero=False),
+    color=alt.Color('Model Type:N').scale(range=['blue', 'green', 'black']).legend(title="Model Type")
 ).properties(width=plot_width_large, height=plot_height).interactive()
 
 print('Model Consistency')
-std_weigts_stats.apply(np.square).mean().apply(np.sqrt)
+cv_weigts_stats.apply(np.square).mean().apply(np.sqrt)
 
